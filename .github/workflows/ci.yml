@@ -3,8 +3,6 @@ name: CI/CD - WebApp DevOps
 
 on:
   push:
-    branches:
-      - "**"
     branches-ignore:
       - "main"
   pull_request:
