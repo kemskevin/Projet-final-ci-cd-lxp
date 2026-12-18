@@ -1,4 +1,5 @@
-name: CI - WebApp DevOps
+
+name: CI/CD - WebApp DevOps
 
 on:
   push:
@@ -13,12 +14,17 @@ permissions:
   contents: read
 
 jobs:
+
+  # ==========================================
+  # JOB 1 : INTEGRATION CONTINUE
+  # ==========================================
+
   tests:
     name: Tests automatises
-
     runs-on: ubuntu-latest
 
     steps:
+
       - name: Recuperer le code source
         uses: actions/checkout@v4
 
@@ -35,3 +41,82 @@ jobs:
 
       - name: Executer les tests
         run: python -m pytest -v
+
+  # ==========================================
+  # JOB 2 : DEPLOIEMENT CONTINU
+  # ==========================================
+
+  deploy:
+    name: Deploiement en production
+    runs-on: ubuntu-latest
+
+    needs: tests
+
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    environment: production
+
+    concurrency:
+      group: production
+      cancel-in-progress: false
+
+    steps:
+
+      - name: Recuperer le code source
+        uses: actions/checkout@v4
+
+      - name: Configurer Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Installer Ansible
+        run: |
+          python -m pip install --upgrade pip
+          pip install "ansible-core==2.19.*"
+          ansible --version
+
+      - name: Configurer la connexion SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519_cicd
+          chmod 600 ~/.ssh/id_ed25519_cicd
+
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Generer l'inventaire Ansible
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+        run: |
+          cat > ansible/inventory.ini <<EOF
+          [production]
+          $VM_HOST ansible_user=$VM_USER ansible_ssh_private_key_file=$HOME/.ssh/id_ed25519_cicd
+
+          [production:vars]
+          ansible_python_interpreter=/usr/bin/python3
+          EOF
+
+      - name: Verifier la syntaxe du Playbook
+        working-directory: ansible
+        run: ansible-playbook playbook.yml --syntax-check
+
+      - name: Tester la connexion a Azure
+        working-directory: ansible
+        run: ansible production -m ping
+
+      - name: Deployer l'application
+        working-directory: ansible
+        run: ansible-playbook playbook.yml
+
+      - name: Nettoyer les fichiers sensibles
+        if: always()
+        run: |
+          rm -f ~/.ssh/id_ed25519_cicd
+          rm -f ansible/inventory.ini

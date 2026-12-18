@@ -1,0 +1,22 @@
+[Unit]
+Description=WebApp DevOps Flask Application
+After=network.target
+
+[Service]
+Type=simple
+User={{ app_user }}
+Group={{ app_user }}
+WorkingDirectory={{ app_dir }}
+
+ExecStart={{ app_dir }}/venv/bin/gunicorn \
+    --workers 2 \
+    --bind 0.0.0.0:8080 \
+    --access-logfile - \
+    --error-logfile - \
+    app:app
+
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
