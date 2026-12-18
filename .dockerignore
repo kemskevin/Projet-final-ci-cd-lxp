@@ -1,0 +1,41 @@
+
+# Environnements virtuels
+.venv/
+venv/
+
+# Fichiers Python temporaires
+__pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Git et CI/CD
+.git/
+.github/
+.gitignore
+
+# Infrastructure
+terraform/
+ansible/
+
+# Tests
+tests/
+
+# Fichiers sensibles
+.env
+.env.*
+.ssh/
+*.pem
+*.key
+*.tfstate
+*.tfstate.*
+*.tfvars
+
+# IDE et systeme
+.vscode/
+.idea/
+.DS_Store
+
+# Documentation
+README.md
