@@ -1,0 +1,152 @@
+
+---
+- name: Deploiement de la WebApp avec Docker
+  hosts: production
+  become: true
+
+  vars:
+    image_name: ghcr.io/kemskevin/webapp-devops
+    image_tag: latest
+    container_name: webapp-devops-prod
+    host_port: 8080
+    container_port: 8080
+    bind_address: "0.0.0.0"
+
+  tasks:
+
+    - name: Verifier que Docker est actif
+      ansible.builtin.systemd:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Installer les dependances Python
+      ansible.builtin.apt:
+        name:
+          - python3-requests
+        state: present
+        lock_timeout: 300
+
+    - name: Telecharger la nouvelle image Docker
+      community.docker.docker_image:
+        name: "{{ image_name }}"
+        tag: "{{ image_tag }}"
+        source: pull
+        force_source: true
+
+    - name: Recuperer les informations des services
+      ansible.builtin.service_facts:
+
+    - name: Memoriser l'etat du service historique
+      ansible.builtin.set_fact:
+        legacy_running: >-
+          {{
+            ansible_facts.services.get(
+              'flask-app.service', {}
+            ).get('state', '') == 'running'
+          }}
+
+    - name: Recuperer le conteneur precedent
+      community.docker.docker_container_info:
+        name: "{{ container_name }}"
+      register: previous_container
+
+    - name: Effectuer le deploiement
+      block:
+
+        - name: Arreter et desactiver le service systemd historique
+          ansible.builtin.systemd:
+            name: flask-app
+            state: stopped
+            enabled: false
+          when: "'flask-app.service' in ansible_facts.services"
+
+        - name: Demarrer le conteneur de production
+          community.docker.docker_container:
+            name: "{{ container_name }}"
+            image: "{{ image_name }}:{{ image_tag }}"
+            state: started
+            restart_policy: unless-stopped
+            published_ports:
+              - "{{ bind_address }}:{{ host_port }}:{{ container_port }}"
+            pull: never
+
+        - name: Verifier la disponibilite de l'application
+          ansible.builtin.uri:
+            url: "http://127.0.0.1:{{ host_port }}/health"
+            method: GET
+            status_code: 200
+            return_content: true
+          register: health_check
+          until:
+            - health_check.status | default(0) == 200
+            - (health_check.json | default({})).get('status') == 'ok'
+          retries: 15
+          delay: 3
+
+        - name: Tester le calcul de la moyenne
+          ansible.builtin.uri:
+            url: "http://127.0.0.1:{{ host_port }}/api/average"
+            method: POST
+            body_format: json
+            body:
+              values:
+                - 11
+                - -11
+                - 10
+                - 20
+            status_code: 200
+            return_content: true
+          register: api_test
+          failed_when: api_test.json.average | default(0) != 7.5
+
+      rescue:
+
+        - name: Supprimer le conteneur en echec
+          community.docker.docker_container:
+            name: "{{ container_name }}"
+            state: absent
+
+        - name: Restaurer le conteneur precedent
+          community.docker.docker_container:
+            name: "{{ container_name }}"
+            image: "{{ previous_container.container.Image }}"
+            state: started
+            restart_policy: unless-stopped
+            published_ports:
+              - "{{ bind_address }}:{{ host_port }}:{{ container_port }}"
+            pull: never
+          when: previous_container.exists
+
+        - name: Restaurer le service systemd historique
+          ansible.builtin.systemd:
+            name: flask-app
+            state: started
+            enabled: true
+          when:
+            - not previous_container.exists
+            - legacy_running | bool
+
+        - name: Signaler l'echec du deploiement
+          ansible.builtin.fail:
+            msg: "Deploiement en echec. Restauration de la version precedente tentee."
+
+    - name: Supprimer le conteneur temporaire de staging
+      community.docker.docker_container:
+        name: webapp-devops-staging
+        state: absent
+
+    - name: Afficher les informations du conteneur
+      community.docker.docker_container_info:
+        name: "{{ container_name }}"
+      register: container_info
+
+    - name: Afficher le resultat du deploiement
+      ansible.builtin.debug:
+        msg:
+          - "Deploiement reussi"
+          - "Image : {{ image_name }}:{{ image_tag }}"
+          - "Conteneur : {{ container_name }}"
+          - "Statut : {{ container_info.container.State.Status }}"
+          - "Health Check : {{ health_check.json }}"
+          - "Test API : {{ api_test.json }}"
