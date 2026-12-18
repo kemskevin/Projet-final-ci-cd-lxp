@@ -6,7 +6,13 @@ app = Flask(__name__)
 
 @app.route("/", methods=["GET"])
 def home():
-    return "<h1>Bienvenue sur notre Application Web DevOps !</h1>"
+    return """
+    <h1>Bienvenue sur notre Application Web DevOps !</h1>
+    <h2>Version 2.0</h2>
+    <p>Application deployee automatiquement avec GitHub Actions.</p>
+    <p>Infrastructure : Microsoft Azure</p>
+    <p>Deploiement : Ansible + Gunicorn</p>
+    """
 
 
 @app.route("/health", methods=["GET"])
