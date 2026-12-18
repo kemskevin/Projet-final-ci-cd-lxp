@@ -7,7 +7,7 @@ LABEL maintainer="Kevin"
 LABEL description="WebApp DevOps - Projet final CI/CD"
 LABEL org.opencontainers.image.source="https://github.com/kemskevin/Projet-final-ci-cd-lxp"
 LABEL org.opencontainers.image.description="WebApp DevOps - Projet final CI/CD"
-LABEL org.opencontainers.image.version="2.0"
+LABEL org.opencontainers.image.version="3.0"
 
 # Variables d'environnement Python
 ENV PYTHONDONTWRITEBYTECODE=1

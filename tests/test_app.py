@@ -65,4 +65,21 @@ def test_home_version(client):
     response = client.get("/")
 
     assert response.status_code == 200
-    assert b"Version 2.0" in response.data
+    assert b"Version 3.0" in response.data
+    
+def test_home_technologies(client):
+    response = client.get("/")
+
+    assert response.status_code == 200
+
+    technologies = [
+        b"GitHub Actions",
+        b"Microsoft Azure",
+        b"Docker",
+        b"Ansible",
+        b"Terraform",
+        b"Pytest"
+    ]
+
+    for technology in technologies:
+        assert technology in response.data
