@@ -1,0 +1,115 @@
+
+---
+- name: Configuration et deploiement de la WebApp
+  hosts: production
+  become: true
+
+  vars:
+    app_dir: /opt/flask-app
+    app_user: azureuser
+
+  tasks:
+
+    # Configuration du serveur
+
+    - name: Attendre la fin de cloud-init
+      ansible.builtin.command: cloud-init status --wait
+      changed_when: false
+
+    - name: Installer les dependances systeme
+      ansible.builtin.apt:
+        name:
+          - python3
+          - python3-pip
+          - python3-venv
+          - git
+          - curl
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+        lock_timeout: 300
+
+    - name: Creer le dossier de l'application
+      ansible.builtin.file:
+        path: "{{ app_dir }}"
+        state: directory
+        owner: "{{ app_user }}"
+        group: "{{ app_user }}"
+        mode: "0755"
+
+    - name: Creer un environnement virtuel Python
+      ansible.builtin.command:
+        cmd: "python3 -m venv {{ app_dir }}/venv"
+        creates: "{{ app_dir }}/venv/bin/python"
+      become_user: "{{ app_user }}"
+
+    # Deploiement de l'application
+
+    - name: Copier les fichiers applicatifs
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../{{ item }}"
+        dest: "{{ app_dir }}/{{ item }}"
+        owner: "{{ app_user }}"
+        group: "{{ app_user }}"
+        mode: "0644"
+      loop:
+        - app.py
+        - lib.py
+        - requirements.txt
+      notify: Redemarrer Flask
+
+    - name: Installer les dependances Python
+      ansible.builtin.pip:
+        requirements: "{{ app_dir }}/requirements.txt"
+        virtualenv: "{{ app_dir }}/venv"
+        state: present
+      become_user: "{{ app_user }}"
+      notify: Redemarrer Flask
+
+    # Configuration du service systemd
+
+    - name: Installer le service systemd
+      ansible.builtin.template:
+        src: flask-app.service.j2
+        dest: /etc/systemd/system/flask-app.service
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Redemarrer Flask
+
+    - name: Activer et demarrer le service
+      ansible.builtin.systemd:
+        name: flask-app
+        daemon_reload: true
+        enabled: true
+        state: started
+
+    - name: Executer les handlers avant le health check
+      ansible.builtin.meta: flush_handlers
+
+    # Verification du deploiement
+
+    - name: Verifier la disponibilite de l'application
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8080/health
+        method: GET
+        status_code: 200
+        return_content: true
+      register: health_check
+      until:
+        - health_check.status | default(0) == 200
+        - (health_check.json | default({})).get('status') == 'ok'
+      retries: 10
+      delay: 3
+
+    - name: Afficher le resultat du health check
+      ansible.builtin.debug:
+        msg: "{{ health_check.json }}"
+
+  handlers:
+
+    - name: Redemarrer Flask
+      ansible.builtin.systemd:
+        name: flask-app
+        daemon_reload: true
+        state: restarted
