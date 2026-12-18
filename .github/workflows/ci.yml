@@ -3,8 +3,8 @@ name: CI/CD - WebApp DevOps
 
 on:
   push:
-    branches:
-      - "**"
+    branches-ignore:
+      - "main"
   pull_request:
     branches:
       - main
@@ -133,7 +133,7 @@ jobs:
       - tests
       - docker
 
-    if: github.event_name == 'pull_request' && github.ref == 'refs/heads/main'
+
 
     environment: production
 
