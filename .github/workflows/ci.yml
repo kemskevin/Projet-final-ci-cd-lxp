@@ -4,7 +4,7 @@ name: CI/CD - WebApp DevOps
 on:
   push:
     branches:
-      - "**"
+      - "!main"
   pull_request:
     branches:
       - main
@@ -133,7 +133,7 @@ jobs:
       - tests
       - docker
 
-    
+
 
     environment: production
 
