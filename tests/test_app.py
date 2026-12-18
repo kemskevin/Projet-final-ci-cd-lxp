@@ -60,3 +60,9 @@ def test_calculate_average_invalid_json(client):
     )
 
     assert response.status_code == 400
+    
+def test_home_version(client):
+    response = client.get("/")
+
+    assert response.status_code == 200
+    assert b"Version 2.0" in response.data
